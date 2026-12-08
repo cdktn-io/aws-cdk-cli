@@ -126,6 +126,14 @@ export interface IPluginHost {
    * sources registered in this way, in the same order as they were registered.
    */
   registerCredentialProviderSource(source: CredentialProviderSource): void;
+
+  /**
+   * (EXPERIMENTAL) Registers a deployment engine for `cdk:deployable` artifacts.
+   *
+   * The engine contract is defined by the toolkit (`IDeploymentEngine` in
+   * `@aws-cdk/toolkit-lib`); hosts that do not support engines lack this member.
+   */
+  registerDeploymentEngineAlpha?(engine: unknown): void;
 }
 
 /**
