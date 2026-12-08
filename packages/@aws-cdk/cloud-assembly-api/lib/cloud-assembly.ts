@@ -4,6 +4,8 @@ import * as path from 'path';
 import type { ICloudAssembly } from '@aws-cdk/cloud-assembly-schema';
 import * as cxschema from '@aws-cdk/cloud-assembly-schema/lib';
 import { CloudFormationStackArtifact } from './artifacts/cloudformation-artifact';
+import type { IDeployableArtifact } from './artifacts/deployable-artifact';
+import { DeployableArtifact } from './artifacts/deployable-artifact';
 import { NestedCloudAssemblyArtifact } from './artifacts/nested-cloud-assembly-artifact';
 import { TreeCloudArtifact } from './artifacts/tree-cloud-artifact';
 import { CloudArtifact } from './cloud-artifact';
@@ -223,6 +225,40 @@ export class CloudAssembly implements ICloudAssembly {
   }
 
   /**
+   * Returns all the deployable artifacts, including the ones in nested assemblies
+   *
+   * Deployables are CloudFormation stacks plus stacks deployed by other
+   * deployment engines. For an assembly without the latter this is `stacksRecursively`.
+   */
+  public get deployablesRecursively(): IDeployableArtifact[] {
+    function search(found: IDeployableArtifact[], assemblies: CloudAssembly[]): IDeployableArtifact[] {
+      if (assemblies.length === 0) {
+        return found;
+      }
+
+      const [head, ...tail] = assemblies;
+      const nestedAssemblies = head.nestedAssemblies.map(asm => asm.nestedAssembly);
+      return search(found.concat(head.deployables), tail.concat(nestedAssemblies));
+    }
+
+    return search([], [this]);
+  }
+
+  /**
+   * Returns a deployable artifact from this assembly or its nested assemblies
+   *
+   * @param artifactId - the artifact id
+   * @throws if there is no deployable artifact with that id
+   */
+  public getDeployableArtifact(artifactId: string): IDeployableArtifact {
+    const artifact = this.deployablesRecursively.find(a => a.id === artifactId);
+    if (!artifact) {
+      throw new CloudAssemblyError(`Unable to find artifact with id "${artifactId}"`);
+    }
+    return artifact;
+  }
+
+  /**
    * Returns a nested assembly artifact.
    *
    * @param artifactId - The artifact ID of the nested assembly
@@ -278,6 +314,20 @@ export class CloudAssembly implements ICloudAssembly {
 
     function isCloudFormationStackArtifact(x: any): x is CloudFormationStackArtifact {
       return x instanceof CloudFormationStackArtifact;
+    }
+  }
+
+  /**
+   * All the deployable artifacts in this assembly, in manifest order
+   *
+   * Deployables are CloudFormation stacks plus stacks deployed by other
+   * deployment engines. For an assembly without the latter this is `stacks`.
+   */
+  public get deployables(): IDeployableArtifact[] {
+    return this.artifacts.filter(isDeployable);
+
+    function isDeployable(x: CloudArtifact): x is CloudFormationStackArtifact | DeployableArtifact {
+      return x instanceof CloudFormationStackArtifact || x instanceof DeployableArtifact;
     }
   }
 

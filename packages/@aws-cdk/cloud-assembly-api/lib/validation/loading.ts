@@ -2,7 +2,7 @@ import { promises as fs } from 'fs';
 import * as path from 'path';
 import { Manifest } from '@aws-cdk/cloud-assembly-schema';
 import type * as cxschema from '@aws-cdk/cloud-assembly-schema';
-import type { CloudFormationStackArtifact } from '../artifacts/cloudformation-artifact';
+import type { IDeployableArtifact } from '../artifacts/deployable-artifact';
 import { SynthesisMessageLevel } from '../metadata';
 import { ANNOTATION_PLUGIN_NAME } from './parsing';
 import { StackTrace } from '../stack-trace';
@@ -27,7 +27,7 @@ interface AssemblyLike {
  */
 export async function loadUnifiedValidationReport(
   assembly: AssemblyLike,
-  stacks: CloudFormationStackArtifact[],
+  stacks: IDeployableArtifact[],
 ): Promise<cxschema.PluginReportJson[]> {
   const ret: cxschema.PluginReportJson[] = [];
 
@@ -93,7 +93,7 @@ function filterReportsByStacks(reports: cxschema.PluginReportJson[], selectedSta
  * Effectively the same as what happens here:
  * <https://github.com/aws/aws-cdk/blob/main/packages/aws-cdk-lib/core/lib/private/collect-annotation-report.ts>
  */
-function pluginReportFromAnnotations(stacks: CloudFormationStackArtifact[]): cxschema.PluginReportJson {
+function pluginReportFromAnnotations(stacks: IDeployableArtifact[]): cxschema.PluginReportJson {
   // The return type requires that we combine violations by rule, so we have to group them first here.
   const ruleMap = new Map<string, cxschema.PolicyViolationJson>();
 

@@ -1,6 +1,7 @@
 import * as cxschema from '@aws-cdk/cloud-assembly-schema';
 import { AssetManifestArtifact } from './artifacts/asset-manifest-artifact';
 import { CloudFormationStackArtifact } from './artifacts/cloudformation-artifact';
+import { DeployableArtifact } from './artifacts/deployable-artifact';
 import { NestedCloudAssemblyArtifact } from './artifacts/nested-cloud-assembly-artifact';
 import { TreeCloudArtifact } from './artifacts/tree-cloud-artifact';
 import { CloudArtifact } from './cloud-artifact';
@@ -26,6 +27,8 @@ CloudArtifact.fromManifest = function fromManifest(
       return new AssetManifestArtifact(assembly, id, artifact);
     case cxschema.ArtifactType.NESTED_CLOUD_ASSEMBLY:
       return new NestedCloudAssemblyArtifact(assembly, id, artifact);
+    case cxschema.ArtifactType.DEPLOYABLE:
+      return new DeployableArtifact(assembly, id, artifact);
     default:
       return undefined;
   }

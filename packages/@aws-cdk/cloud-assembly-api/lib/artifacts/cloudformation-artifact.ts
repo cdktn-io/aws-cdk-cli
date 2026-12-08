@@ -3,12 +3,13 @@ import * as path from 'path';
 import * as cxschema from '@aws-cdk/cloud-assembly-schema';
 import { CloudArtifact } from '../cloud-artifact';
 import type { CloudAssembly } from '../cloud-assembly';
+import type { IDeployableArtifact } from './deployable-artifact';
 import type { Environment } from '../environment';
 import { EnvironmentUtils } from '../environment';
 import { CloudAssemblyError } from '../private/error';
 const CLOUDFORMATION_STACK_ARTIFACT_SYM = Symbol.for('@aws-cdk/cx-api.CloudFormationStackArtifact');
 
-export class CloudFormationStackArtifact extends CloudArtifact {
+export class CloudFormationStackArtifact extends CloudArtifact implements IDeployableArtifact {
   /**
    * Checks if `art` is an instance of this class.
    *

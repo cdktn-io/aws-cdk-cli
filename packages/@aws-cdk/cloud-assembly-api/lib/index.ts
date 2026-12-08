@@ -10,6 +10,7 @@ export * from './cloud-artifact';
 import './cloud-artifact-aug';
 export * from './artifacts/asset-manifest-artifact';
 export * from './artifacts/cloudformation-artifact';
+export * from './artifacts/deployable-artifact';
 export * from './artifacts/tree-cloud-artifact';
 export * from './artifacts/nested-cloud-assembly-artifact';
 import './artifacts/nested-cloud-assembly-artifact-aug';

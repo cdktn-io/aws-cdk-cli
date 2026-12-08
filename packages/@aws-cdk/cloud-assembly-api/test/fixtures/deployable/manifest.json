@@ -1,0 +1,19 @@
+{
+  "version": "56.0.0",
+  "artifacts": {
+    "TfStack": {
+      "type": "cdk:deployable",
+      "environment": "aws://123456789012/us-east-1",
+      "properties": {
+        "engine": "terraform",
+        "entry": "terraform/stacks/TfStack",
+        "engineProperties": {
+          "requiredVersion": ">= 1.6",
+          "backend": { "type": "local" }
+        },
+        "tags": { "team": "platform" }
+      },
+      "displayName": "TfStack"
+    }
+  }
+}
