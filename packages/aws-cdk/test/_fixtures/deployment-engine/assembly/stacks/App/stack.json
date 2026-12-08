@@ -1,0 +1,7 @@
+{
+  "resources": {
+    "role": { "type": "iam.role", "properties": { "name": "app" } },
+    "db": { "type": "rds.instance", "properties": { "engine": "postgres", "secret": "hunter2" } }
+  },
+  "outputs": { "Endpoint": "db.example.com" }
+}

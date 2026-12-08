@@ -5,12 +5,13 @@ import type { IManifestEntry } from '@aws-cdk/cdk-assets-lib';
 import * as cxapi from '@aws-cdk/cloud-assembly-api';
 import { RequireApproval } from '@aws-cdk/cloud-assembly-schema';
 import type { ConfirmationRequest, DeploymentMethod, DestructiveChange, DiagnoseOptions, PublishAssetsOptions, RollbackConfiguration, StackSelector, SynthOptions as ToolkitSynthOptions, ToolkitAction, ToolkitOptions, UnstableFeature, ValidateOptions } from '@aws-cdk/toolkit-lib';
-import { PermissionChangeType, Toolkit, ToolkitError, AbortError } from '@aws-cdk/toolkit-lib';
+import { PermissionChangeType, StackParameters, Toolkit, ToolkitError, AbortError } from '@aws-cdk/toolkit-lib';
 import chalk from 'chalk';
 import * as chokidar from 'chokidar';
 import { type EventName, EVENTS } from 'chokidar/handler.js';
 import * as fs from 'fs-extra';
 import { CliIoHost, suppressMessages } from './io-host';
+import { GLOBAL_PLUGIN_HOST } from './singleton-plugin-host';
 import type { Configuration } from './user-configuration';
 import { PROJECT_CONFIG } from './user-configuration';
 import type { ActionLessRequest, IMessageSpan, IoHelper } from '../../lib/api-private';
@@ -37,9 +38,11 @@ import type { StackAssembly } from '../api/cloud-assembly';
 import { ALL_STACKS, deployablesOf, ExpandStackSelection, mustMatch, requireCloudFormationStack, requireCloudFormationStackForDeployment, selectAllTopLevel, selectExact, selectWithUpstream, StackCollection } from '../api/cloud-assembly';
 import { isChangeSetDeployment, isExecutingChangeSetDeployment, isNonExecutingChangeSetDeployment, toExecuteChangeSetDeployment } from '../api/deploy-private';
 import type { Deployments, SuccessfulDeployStackResult } from '../api/deployments';
+import type { PluginHost } from '../api/plugin';
 import { mappingsByEnvironment, parseMappingGroups } from '../api/refactor';
 import { type Tag } from '../api/tags';
 import { StackActivityProgress } from '../commands/deploy';
+import { FlagOperations } from '../commands/flags/operations';
 import { formatStackList } from '../commands/list-stacks';
 import type { FromScan, GenerateTemplateOutput } from '../commands/migrate';
 import {
@@ -74,7 +77,6 @@ import { cdkCliErrorName } from './telemetry/error';
 import type { EventResult } from './telemetry/messages';
 import { CLI_PRIVATE_SPAN } from './telemetry/messages';
 import type { ErrorDetails } from './telemetry/schema';
-import { FlagOperations } from '../commands/flags/operations';
 
 // Must use a require() otherwise esbuild complains about calling a namespace
 // eslint-disable-next-line @typescript-eslint/no-require-imports,@typescript-eslint/consistent-type-imports
@@ -148,6 +150,20 @@ export interface CdkToolkitProps {
    * AWS object (used by synthesizer and contextprovider)
    */
   sdkProvider: SdkProvider;
+
+  /**
+   * The plugin host whose deployment engines deploy `cdk:deployable` stacks
+   *
+   * @default - the CLI's global plugin host
+   */
+  pluginHost?: PluginHost;
+
+  /**
+   * The project directory, under which deployment engines keep their workspaces
+   *
+   * @default process.cwd()
+   */
+  projectDirectory?: string;
 }
 
 /**
@@ -225,6 +241,11 @@ export class CdkToolkit {
       ioHost: this.ioHost,
       toolkitStackName: this.toolkitStackName,
       unstableFeatures: Object.keys(iPromiseUnstablenessIsCheckedByTheCli) as UnstableFeature[],
+      pluginHost: props.pluginHost ?? GLOBAL_PLUGIN_HOST,
+      deploymentEngines: {
+        projectDirectory: props.projectDirectory ?? process.cwd(),
+        config: props.configuration.settings.get(['engines']),
+      },
     });
   }
 
@@ -547,6 +568,13 @@ export class CdkToolkit {
     const assembly = await this.assembly(options.cacheCloudAssembly);
     const stackCollection = await assembly.selectStacks(options.selector);
     await this.validateStacks(stackCollection);
+
+    // Stacks deployed by a deployment engine are only handled by toolkit-lib
+    if (stackCollection.stackArtifacts.some(stack => !cxapi.CloudFormationStackArtifact.isCloudFormationStackArtifact(stack))) {
+      await this.deployWithToolkit(options);
+      return;
+    }
+
     const elapsedSynthTime = new Date().getTime() - startSynthTime;
     await this.ioHost.asIoHelper().defaults.info(`\n✨  Synthesis time: ${formatTime(elapsedSynthTime)}s\n`);
 
@@ -554,9 +582,6 @@ export class CdkToolkit {
       await this.ioHost.asIoHelper().defaults.error('This app contains no stacks');
       return;
     }
-
-    // Fail before any work when a selected stack has no deployment engine
-    stackCollection.stackArtifacts.forEach(requireCloudFormationStackForDeployment);
 
     const migrator = new ResourceMigrator({
       deployments: this.props.deployments,
@@ -785,6 +810,31 @@ export class CdkToolkit {
 
   public async publishAssets(options: PublishAssetsOptions): Promise<void> {
     await this.toolkit.publishAssets(this.props.cloudExecutable, options);
+  }
+
+  /**
+   * Deploy through toolkit-lib, which also deploys stacks of deployment engines
+   */
+  private async deployWithToolkit(options: DeployOptions) {
+    const parameters = options.parameters ?? {};
+    await this.toolkit.deploy(this.props.cloudExecutable, {
+      stacks: options.selector,
+      deploymentMethod: options.deploymentMethod,
+      roleArn: options.roleArn,
+      forceDeployment: options.force,
+      rollback: options.rollback,
+      reuseAssets: options.reuseAssets,
+      concurrency: options.concurrency,
+      notificationArns: options.notificationArns,
+      rollbackConfiguration: options.rollbackConfiguration,
+      tags: options.tags,
+      parameters: options.usePreviousParameters === false ? StackParameters.exactly(parameters) : StackParameters.withExisting(parameters),
+      outputsFile: options.outputsFile,
+      assetParallelism: options.assetParallelism,
+      assetBuildConcurrency: options.assetBuildConcurrency,
+      assetBuildTime: options.assetBuildTime,
+      express: options.express,
+    });
   }
 
   public async watch(options: WatchOptions) {
