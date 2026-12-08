@@ -320,6 +320,84 @@ export interface UnconfiguredBehavesLike {
 }
 
 /**
+ * Artifact properties for a stack that is deployed by a deployment engine
+ * other than AWS CloudFormation.
+ *
+ * The CLI selects, orders and lists these artifacts like CloudFormation
+ * stacks, and hands them to the deployment engine registered for `engine`.
+ * Everything the engine needs beyond selection lives in `engineProperties`,
+ * which the CLI never interprets.
+ */
+export interface DeployableProperties {
+  /**
+   * Identifier of the deployment engine that deploys this artifact.
+   *
+   * The CLI dispatches on this value; it must match an engine id that a
+   * plugin registered.
+   */
+  readonly engine: string;
+
+  /**
+   * A file or directory relative to the assembly root which holds the
+   * engine's input for this artifact. Opaque to the CLI.
+   */
+  readonly entry: string;
+
+  /**
+   * Engine-owned properties. Never interpreted by the CLI.
+   *
+   * @default - No engine properties
+   */
+  readonly engineProperties?: { [key: string]: any };
+
+  /**
+   * The name of the deployed stack, which is its identity in its environment.
+   *
+   * @default - name derived from artifact ID
+   */
+  readonly stackName?: string;
+
+  /**
+   * Tags to apply to the stack's resources, if the engine supports it.
+   *
+   * @default - No tags
+   */
+  readonly tags?: { [id: string]: string };
+
+  /**
+   * The role that needs to be assumed to deploy the stack
+   *
+   * @default - No role is assumed (current credentials are used)
+   */
+  readonly assumeRoleArn?: string;
+
+  /**
+   * External ID to use when assuming the deploy role
+   *
+   * @default - No external ID
+   */
+  readonly assumeRoleExternalId?: string;
+
+  /**
+   * Additional options to pass to STS when assuming the deploy role.
+   *
+   * - `RoleArn` should not be used. Use the dedicated `assumeRoleArn` property instead.
+   * - `ExternalId` should not be used. Use the dedicated `assumeRoleExternalId` instead.
+   *
+   * @see https://docs.aws.amazon.com/AWSJavaScriptSDK/latest/AWS/STS.html#assumeRole-property
+   * @default - No additional options.
+   */
+  readonly assumeRoleAdditionalOptions?: { [key: string]: any };
+
+  /**
+   * The role to use to look up values from the target AWS account
+   *
+   * @default - No role is assumed (current credentials are used)
+   */
+  readonly lookupRole?: BootstrapRole;
+}
+
+/**
  * Properties for manifest artifacts
  */
 export type ArtifactProperties =
@@ -327,4 +405,5 @@ export type ArtifactProperties =
   | AssetManifestProperties
   | TreeArtifactProperties
   | NestedCloudAssemblyProperties
-  | FeatureFlagReportProperties;
+  | FeatureFlagReportProperties
+  | DeployableProperties;

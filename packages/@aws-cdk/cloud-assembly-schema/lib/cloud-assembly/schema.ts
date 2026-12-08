@@ -35,6 +35,11 @@ export enum ArtifactType {
    * Feature flag report
    */
   FEATURE_FLAG_REPORT = 'cdk:feature-flag-report',
+
+  /**
+   * A stack deployed by a deployment engine other than AWS CloudFormation
+   */
+  DEPLOYABLE = 'cdk:deployable',
 }
 
 /**

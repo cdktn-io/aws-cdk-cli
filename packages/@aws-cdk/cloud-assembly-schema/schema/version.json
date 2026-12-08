@@ -1,5 +1,5 @@
 {
-  "schemaHash": "b006b5c8829cee1f2287b98829ca0ed8abfbdbb2948fecc185e56398afb11a7b",
+  "schemaHash": "9dc18b817344def887424a9d768c48bccc5c9bce4a5d6e4b1e36767598cd1cad",
   "$comment": "Do not hold back the version on additions: jsonschema validation of the manifest by the consumer will trigger errors on unexpected fields.",
-  "revision": 55
+  "revision": 56
 }
