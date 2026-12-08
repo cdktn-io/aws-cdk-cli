@@ -38,7 +38,7 @@ export class WorkGraphBuilder {
     this.ioHelper = ioHelper;
   }
 
-  private addStack(artifact: cxapi.CloudFormationStackArtifact) {
+  private addStack(artifact: cxapi.IDeployableArtifact) {
     this.graph.addNodes({
       type: 'stack',
       id: `${this.idPrefix}${artifact.id}`,
@@ -53,7 +53,7 @@ export class WorkGraphBuilder {
    * Oof, see this parameter list
    */
   // eslint-disable-next-line @stylistic/max-len
-  private addAsset(parentStack: cxapi.CloudFormationStackArtifact, assetManifestArtifact: cxapi.AssetManifestArtifact, assetManifest: AssetManifest, asset: IManifestEntry) {
+  private addAsset(parentStack: cxapi.IDeployableArtifact, assetManifestArtifact: cxapi.AssetManifestArtifact, assetManifest: AssetManifest, asset: IManifestEntry) {
     // Just the artifact identifier
     const assetId = asset.id.assetId;
 
@@ -148,11 +148,11 @@ export class WorkGraphBuilder {
     this.graph.addDependency(`${this.idPrefix}${parentStack.id}`, publishId);
   }
 
-  public build(artifacts: cxapi.CloudArtifact[]): WorkGraph {
+  public build(artifacts: Array<cxapi.CloudArtifact | cxapi.IDeployableArtifact>): WorkGraph {
     const parentStacks = stacksFromAssets(artifacts);
 
     for (const artifact of artifacts) {
-      if (cxapi.CloudFormationStackArtifact.isCloudFormationStackArtifact(artifact)) {
+      if (cxapi.isDeployable(artifact)) {
         this.addStack(artifact);
       } else if (cxapi.AssetManifestArtifact.isAssetManifestArtifact(artifact)) {
         const manifest = AssetManifest.fromFile(artifact.file);
@@ -186,12 +186,12 @@ export class WorkGraphBuilder {
   }
 
   private stackArtifactIds(deps: cxapi.CloudArtifact[]): string[] {
-    return deps.flatMap((d) => cxapi.CloudFormationStackArtifact.isCloudFormationStackArtifact(d) ? [this.stackArtifactId(d)] : []);
+    return deps.flatMap((d) => cxapi.isDeployable(d) ? [this.stackArtifactId(d)] : []);
   }
 
   private stackArtifactId(artifact: cxapi.CloudArtifact): string {
-    if (!cxapi.CloudFormationStackArtifact.isCloudFormationStackArtifact(artifact)) {
-      throw new ToolkitError('InvalidArtifactType', `Can only call this on CloudFormationStackArtifact, got: ${artifact.constructor.name}`);
+    if (!cxapi.isDeployable(artifact)) {
+      throw new ToolkitError('InvalidArtifactType', `Can only call this on a deployable artifact, got: ${artifact.constructor.name}`);
     }
     return `${this.idPrefix}${artifact.id}`;
   }
@@ -212,9 +212,9 @@ export class WorkGraphBuilder {
   }
 }
 
-function stacksFromAssets(artifacts: cxapi.CloudArtifact[]) {
-  const ret = new Map<cxapi.AssetManifestArtifact, cxapi.CloudFormationStackArtifact>();
-  for (const stack of artifacts.filter(x => cxapi.CloudFormationStackArtifact.isCloudFormationStackArtifact(x))) {
+function stacksFromAssets(artifacts: Array<cxapi.CloudArtifact | cxapi.IDeployableArtifact>) {
+  const ret = new Map<cxapi.AssetManifestArtifact, cxapi.IDeployableArtifact>();
+  for (const stack of artifacts.filter(x => cxapi.isDeployable(x))) {
     const assetArtifacts = stack.dependencies.filter((x) => cxapi.AssetManifestArtifact.isAssetManifestArtifact(x));
     for (const art of assetArtifacts) {
       ret.set(art, stack);
@@ -225,6 +225,6 @@ function stacksFromAssets(artifacts: cxapi.CloudArtifact[]) {
 }
 
 function onlyStacks(artifacts: cxapi.CloudArtifact[]) {
-  return artifacts.filter(x => cxapi.CloudFormationStackArtifact.isCloudFormationStackArtifact(x));
+  return artifacts.filter(x => cxapi.isDeployable(x));
 }
 

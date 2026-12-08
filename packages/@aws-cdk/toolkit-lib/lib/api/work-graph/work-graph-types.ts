@@ -24,7 +24,7 @@ export interface WorkNodeCommon {
 
 export interface StackNode extends WorkNodeCommon {
   readonly type: 'stack';
-  readonly stack: cxapi.CloudFormationStackArtifact;
+  readonly stack: cxapi.IDeployableArtifact;
 }
 
 export interface AssetBuildNode extends WorkNodeCommon {
@@ -34,7 +34,7 @@ export interface AssetBuildNode extends WorkNodeCommon {
   /** The asset manifest this asset resides in */
   readonly assetManifest: AssetManifest;
   /** The stack this asset was defined in (used for environment settings) */
-  readonly parentStack: cxapi.CloudFormationStackArtifact;
+  readonly parentStack: cxapi.IDeployableArtifact;
   /** The asset that needs to be built */
   readonly asset: IManifestEntry;
 }
@@ -46,7 +46,7 @@ export interface AssetPublishNode extends WorkNodeCommon {
   /** The asset manifest this asset resides in */
   readonly assetManifest: AssetManifest;
   /** The stack this asset was defined in (used for environment settings) */
-  readonly parentStack: cxapi.CloudFormationStackArtifact;
+  readonly parentStack: cxapi.IDeployableArtifact;
   /** The asset that needs to be published */
   readonly asset: IManifestEntry;
 }

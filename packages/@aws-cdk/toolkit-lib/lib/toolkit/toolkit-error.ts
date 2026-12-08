@@ -1,4 +1,4 @@
-import type * as cxapi from '@aws-cdk/cloud-assembly-api';
+import * as cxapi from '@aws-cdk/cloud-assembly-api';
 
 const TOOLKIT_ERROR_SYMBOL = Symbol.for('@aws-cdk/toolkit-lib.ToolkitError');
 const AUTHENTICATION_ERROR_SYMBOL = Symbol.for('@aws-cdk/toolkit-lib.AuthenticationError');
@@ -244,8 +244,9 @@ export class AssemblyError extends ToolkitError {
   /**
    * An AssemblyError with a list of stacks as cause
    */
-  public static withStacks(message: string, stacks?: cxapi.CloudFormationStackArtifact[]): AssemblyError {
-    return new AssemblyError(message, stacks);
+  public static withStacks(message: string, stacks?: cxapi.IDeployableArtifact[]): AssemblyError {
+    // `stacks` stays CloudFormation-typed for existing consumers; other deployables are left out
+    return new AssemblyError(message, stacks?.filter(s => cxapi.CloudFormationStackArtifact.isCloudFormationStackArtifact(s)));
   }
 
   /**

@@ -31,7 +31,7 @@ export interface IStackAssembly {
  * bundles cannot.
  */
 export class StackCollection {
-  constructor(public readonly assembly: IStackAssembly, public readonly stackArtifacts: cxapi.CloudFormationStackArtifact[]) {
+  constructor(public readonly assembly: IStackAssembly, public readonly stackArtifacts: cxapi.IDeployableArtifact[]) {
   }
 
   public get stackCount() {
@@ -103,7 +103,7 @@ export class StackCollection {
     return new StackCollection(this.assembly, arts);
   }
 
-  public filter(predicate: (art: cxapi.CloudFormationStackArtifact) => boolean): StackCollection {
+  public filter(predicate: (art: cxapi.IDeployableArtifact) => boolean): StackCollection {
     return new StackCollection(this.assembly, this.stackArtifacts.filter(predicate));
   }
 

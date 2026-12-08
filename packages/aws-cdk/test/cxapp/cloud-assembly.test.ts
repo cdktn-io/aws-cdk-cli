@@ -1,4 +1,5 @@
 /* eslint-disable import/order */
+import type { CloudFormationStackArtifact } from '@aws-cdk/cloud-assembly-api';
 import * as cxschema from '@aws-cdk/cloud-assembly-schema';
 import { StackSelectionStrategy } from '../../lib/api';
 import { MockCloudExecutable } from '../_helpers/assembly';
@@ -209,7 +210,7 @@ describe('StackCollection', () => {
 
       // THEN
       expect(selected.stackCount).toBe(1);
-      expect(selected.firstStack.template.resource).toBe('noerrorresource');
+      expect((selected.firstStack as CloudFormationStackArtifact).template.resource).toBe('noerrorresource');
     });
 
     test('do not throw when selecting stack with warnings', async () => {
@@ -225,7 +226,7 @@ describe('StackCollection', () => {
 
       // THEN
       expect(selected.stackCount).toBe(1);
-      expect(selected.firstStack.template.resource).toBe('warnresource');
+      expect((selected.firstStack as CloudFormationStackArtifact).template.resource).toBe('warnresource');
     });
 
     test('do not throw when selecting stack with errors but errors are ignored', async () => {
@@ -241,7 +242,7 @@ describe('StackCollection', () => {
 
       // THEN
       expect(selected.stackCount).toBe(1);
-      expect(selected.firstStack.template.resource).toBe('errorresource');
+      expect((selected.firstStack as CloudFormationStackArtifact).template.resource).toBe('errorresource');
     });
 
     test('do throw when selecting stack with errors', async () => {

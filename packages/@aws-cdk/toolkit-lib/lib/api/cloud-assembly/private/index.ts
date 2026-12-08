@@ -3,3 +3,4 @@ export * from './stack-assembly';
 export * from './exec';
 export * from './prepare-source';
 export * from './stack-selectors';
+export * from './deployables';

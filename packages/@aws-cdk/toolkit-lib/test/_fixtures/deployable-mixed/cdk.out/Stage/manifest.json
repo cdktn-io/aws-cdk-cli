@@ -1,0 +1,15 @@
+{
+  "version": "56.0.0",
+  "artifacts": {
+    "StageTfStaged1234": {
+      "type": "cdk:deployable",
+      "environment": "aws://123456789012/us-east-1",
+      "properties": {
+        "engine": "terraform",
+        "entry": "terraform/stacks/TfStaged",
+        "stackName": "Stage-TfStaged"
+      },
+      "displayName": "Stage/TfStaged"
+    }
+  }
+}

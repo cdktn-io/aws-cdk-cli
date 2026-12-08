@@ -6,6 +6,7 @@ import type { ChangeSetDiffOptions, DiffOptions, LocalFileDiffOptions } from '..
 import { DiffMethod } from '..';
 import type { SdkProvider } from '../../../api/aws-auth/private';
 import { ChangeSetDescriber } from '../../../api/change-sets';
+import { requireCloudFormationStack } from '../../../api/cloud-assembly/private/deployables';
 import type { StackCollection } from '../../../api/cloud-assembly/stack-collection';
 import type { NestedStackTemplates } from '../../../api/cloudformation';
 import type { Deployments } from '../../../api/deployments';
@@ -56,7 +57,7 @@ async function localFileDiff(stacks: StackCollection, options: DiffOptions): Pro
 
   return [{
     oldTemplate: template,
-    newTemplate: stacks.firstStack,
+    newTemplate: requireCloudFormationStack(stacks.firstStack, 'diff'),
   }];
 }
 
@@ -70,13 +71,14 @@ async function cfnDiff(
 ): Promise<TemplateInfo[]> {
   const templateInfos = [];
   const methodOptions = (options.method?.options ?? {}) as ChangeSetDiffOptions;
+  const cfnStacks = stacks.stackArtifacts.map(stack => requireCloudFormationStack(stack, 'diff'));
 
   const allMappings = options.includeMoves
-    ? await mappingsByEnvironment(stacks.stackArtifacts, sdkProvider, true)
+    ? await mappingsByEnvironment(cfnStacks, sdkProvider, true)
     : [];
 
   // Compare N stacks against deployed templates
-  for (const stack of stacks.stackArtifacts) {
+  for (const stack of cfnStacks) {
     const templateWithNestedStacks = await deployments.readCurrentTemplateWithNestedStacks(
       stack,
       methodOptions.compareAgainstProcessedTemplate,

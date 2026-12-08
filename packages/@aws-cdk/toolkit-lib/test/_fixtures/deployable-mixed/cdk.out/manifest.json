@@ -1,0 +1,40 @@
+{
+  "version": "56.0.0",
+  "artifacts": {
+    "CfnStack": {
+      "type": "aws:cloudformation:stack",
+      "environment": "aws://123456789012/us-east-1",
+      "properties": {
+        "templateFile": "CfnStack.template.json"
+      },
+      "displayName": "CfnStack"
+    },
+    "TfNetwork": {
+      "type": "cdk:deployable",
+      "environment": "aws://123456789012/us-east-1",
+      "properties": {
+        "engine": "terraform",
+        "entry": "terraform/stacks/TfNetwork",
+        "stackName": "network"
+      },
+      "displayName": "TfNetwork"
+    },
+    "TfApp": {
+      "type": "cdk:deployable",
+      "environment": "aws://123456789012/eu-west-1",
+      "properties": {
+        "engine": "terraform",
+        "entry": "terraform/stacks/TfApp"
+      },
+      "dependencies": ["TfNetwork", "CfnStack"],
+      "displayName": "TfApp"
+    },
+    "assembly-Stage": {
+      "type": "cdk:cloud-assembly",
+      "properties": {
+        "directoryName": "Stage",
+        "displayName": "Stage"
+      }
+    }
+  }
+}

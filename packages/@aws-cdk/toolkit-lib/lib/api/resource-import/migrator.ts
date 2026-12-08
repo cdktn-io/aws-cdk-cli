@@ -1,4 +1,4 @@
-import type * as cxapi from '@aws-cdk/cloud-assembly-api';
+import * as cxapi from '@aws-cdk/cloud-assembly-api';
 import chalk from 'chalk';
 import * as fs from 'fs-extra';
 import type { ImportDeploymentOptions, ResourcesToImport } from './importer';
@@ -30,6 +30,10 @@ export class ResourceMigrator {
    */
   public async tryMigrateResources(stacks: StackCollection, options: ImportDeploymentOptions): Promise<void> {
     const stack = stacks.stackArtifacts[0];
+    if (!cxapi.CloudFormationStackArtifact.isCloudFormationStackArtifact(stack)) {
+      // Resource migration is a CloudFormation import; other deployment engines have none
+      return;
+    }
     const migrateDeployment = new ResourceImporter(stack, {
       deployments: this.props.deployments,
       ioHelper: this.ioHelper,

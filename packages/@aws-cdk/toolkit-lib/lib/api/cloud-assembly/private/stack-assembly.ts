@@ -7,6 +7,7 @@ import { ToolkitError } from '../../../toolkit/toolkit-error';
 import type { IoHelper } from '../../io/private';
 import { IO } from '../../io/private';
 import { StackCollection } from '../stack-collection';
+import { cloudFormationStacksOnly, deployablesOf, deployablesRecursivelyOf } from './deployables';
 import type { StackSelector } from '../stack-selector';
 import { ExpandStackSelection, StackSelectionStrategy } from '../stack-selector';
 import type { IReadableCloudAssembly } from '../types';
@@ -59,7 +60,7 @@ export class StackAssembly implements IReadableCloudAssembly {
   /**
    * Cache of all artifacts in this assembly
    */
-  private _allStacks: cxapi.CloudFormationStackArtifact[] | undefined;
+  private _allStacks: cxapi.IDeployableArtifact[] | undefined;
 
   /**
    * The directory this CloudAssembly was read from
@@ -99,11 +100,11 @@ export class StackAssembly implements IReadableCloudAssembly {
   }
 
   /**
-   * Cached get the fetch all CloudFormationStackArtifacts for the assembly.
+   * Cached get the fetch all deployable artifacts (CloudFormation stacks and engine stacks) for the assembly.
    */
-  private get allStacks(): cxapi.CloudFormationStackArtifact[] {
+  private get allStacks(): cxapi.IDeployableArtifact[] {
     if (!this._allStacks) {
-      this._allStacks = major(this.assembly.version) < 10 ? this.assembly.stacks : this.assembly.stacksRecursively;
+      this._allStacks = major(this.assembly.version) < 10 ? deployablesOf(this.assembly) : deployablesRecursivelyOf(this.assembly);
     }
 
     return this._allStacks;
@@ -113,7 +114,12 @@ export class StackAssembly implements IReadableCloudAssembly {
    * Select a single stack by its ID
    */
   public stackById(stackId: string) {
-    return new StackCollection(this, [this.assembly.getStackArtifact(stackId)]);
+    const stack = deployablesRecursivelyOf(this.assembly).find(a => a.id === stackId);
+    if (!stack) {
+      // Same error as `getStackArtifact`
+      return new StackCollection(this, [this.assembly.getStackArtifact(stackId)]);
+    }
+    return new StackCollection(this, [stack]);
   }
 
   /**
@@ -139,7 +145,7 @@ export class StackAssembly implements IReadableCloudAssembly {
     options: SelectStacksWithSuggestionsOptions = {},
   ): Promise<StacksWithSuggestions> {
     const asm = this.assembly;
-    const topLevelStacks = asm.stacks;
+    const topLevelStacks = deployablesOf(asm);
     const allStacks = this.allStacks;
 
     if (allStacks.length === 0) {
@@ -230,12 +236,12 @@ export class StackAssembly implements IReadableCloudAssembly {
    * @returns a `StackCollection` of all stacks that needs to be validated
    */
   public selectStacksForValidation() {
-    const selected = this.allStacks.filter((art) => art.validateOnSynth ?? false);
+    const selected = cloudFormationStacksOnly(this.allStacks).filter((art) => art.validateOnSynth ?? false);
     return new StackCollection(this, selected);
   }
 
   private async selectMatchingStacks(
-    stacks: cxapi.CloudFormationStackArtifact[],
+    stacks: cxapi.IDeployableArtifact[],
     patterns: string[],
     extend: ExpandStackSelection = ExpandStackSelection.NONE,
   ): Promise<StackCollection> {
@@ -246,11 +252,11 @@ export class StackAssembly implements IReadableCloudAssembly {
   }
 
   private async extendStacks(
-    matched: cxapi.CloudFormationStackArtifact[],
-    all: cxapi.CloudFormationStackArtifact[],
+    matched: cxapi.IDeployableArtifact[],
+    all: cxapi.IDeployableArtifact[],
     extend: ExpandStackSelection = ExpandStackSelection.NONE,
   ) {
-    const allStacks = new Map<string, cxapi.CloudFormationStackArtifact>();
+    const allStacks = new Map<string, cxapi.IDeployableArtifact>();
     for (const stack of all) {
       allStacks.set(stack.hierarchicalId, stack);
     }
@@ -300,8 +306,8 @@ function matcherFor(patterns: string[]): (hierarchicalId: string) => boolean {
   };
 }
 
-function indexByHierarchicalId(stacks: cxapi.CloudFormationStackArtifact[]): Map<string, cxapi.CloudFormationStackArtifact> {
-  const result = new Map<string, cxapi.CloudFormationStackArtifact>();
+function indexByHierarchicalId(stacks: cxapi.IDeployableArtifact[]): Map<string, cxapi.IDeployableArtifact> {
+  const result = new Map<string, cxapi.IDeployableArtifact>();
 
   for (const stack of stacks) {
     result.set(stack.hierarchicalId, stack);
@@ -317,8 +323,8 @@ function indexByHierarchicalId(stacks: cxapi.CloudFormationStackArtifact[]): Map
  */
 async function includeDownstreamStacks(
   ioHelper: IoHelper,
-  selectedStacks: Map<string, cxapi.CloudFormationStackArtifact>,
-  allStacks: Map<string, cxapi.CloudFormationStackArtifact>,
+  selectedStacks: Map<string, cxapi.IDeployableArtifact>,
+  allStacks: Map<string, cxapi.IDeployableArtifact>,
 ) {
   const added = new Array<string>();
 
@@ -348,8 +354,8 @@ async function includeDownstreamStacks(
  */
 async function includeUpstreamStacks(
   ioHelper: IoHelper,
-  selectedStacks: Map<string, cxapi.CloudFormationStackArtifact>,
-  allStacks: Map<string, cxapi.CloudFormationStackArtifact>,
+  selectedStacks: Map<string, cxapi.IDeployableArtifact>,
+  allStacks: Map<string, cxapi.IDeployableArtifact>,
 ) {
   const added = new Array<string>();
   let madeProgress = true;
@@ -384,8 +390,8 @@ async function includeUpstreamStacks(
  * `--all` is not the most obvious way to target stacks inside a Stage.
  */
 export function multipleStacksWithoutSelectorMessage(
-  topLevelStacks: cxapi.CloudFormationStackArtifact[],
-  allStacks: cxapi.CloudFormationStackArtifact[],
+  topLevelStacks: cxapi.IDeployableArtifact[],
+  allStacks: cxapi.IDeployableArtifact[],
 ): string {
   const topLevelSet = new Set(topLevelStacks);
   const stagedStacks = allStacks.filter(stack => !topLevelSet.has(stack));

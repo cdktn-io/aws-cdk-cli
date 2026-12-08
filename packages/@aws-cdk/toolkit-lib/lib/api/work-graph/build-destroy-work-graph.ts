@@ -9,7 +9,7 @@ import type { IoHelper } from '../io/private';
  * In deploy order, if A depends on B, B is deployed first. For destroy,
  * the arrows are reversed: A must be destroyed before B.
  */
-export function buildDestroyWorkGraph(stacks: cxapi.CloudFormationStackArtifact[], ioHelper: IoHelper): WorkGraph {
+export function buildDestroyWorkGraph(stacks: cxapi.IDeployableArtifact[], ioHelper: IoHelper): WorkGraph {
   const graph = new WorkGraph({}, ioHelper);
   const selectedIds = new Set(stacks.map((s) => s.id));
 
@@ -26,7 +26,7 @@ export function buildDestroyWorkGraph(stacks: cxapi.CloudFormationStackArtifact[
 
   for (const stack of stacks) {
     for (const dep of stack.dependencies) {
-      if (cxapi.CloudFormationStackArtifact.isCloudFormationStackArtifact(dep) && selectedIds.has(dep.id)) {
+      if (cxapi.isDeployable(dep) && selectedIds.has(dep.id)) {
         graph.addDependency(dep.id, stack.id);
       }
     }

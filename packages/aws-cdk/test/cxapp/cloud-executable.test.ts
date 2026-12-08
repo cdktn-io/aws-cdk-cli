@@ -1,4 +1,5 @@
 /* eslint-disable import/order */
+import type { CloudFormationStackArtifact } from '@aws-cdk/cloud-assembly-api';
 import * as cxschema from '@aws-cdk/cloud-assembly-schema';
 import { StackSelectionStrategy } from '../../lib/api';
 import { registerContextProvider } from '../../lib/context-providers';
@@ -20,7 +21,7 @@ describe('AWS::CDK::Metadata', () => {
     });
     const cxasm = await cx.synthesize();
 
-    const result = cxasm.stackById('withouterrors').firstStack;
+    const result = cxasm.stackById('withouterrors').firstStack as CloudFormationStackArtifact;
     const metadata = result.template.Resources && result.template.Resources.CDKMetadata;
     expect(metadata).toBeUndefined();
   });

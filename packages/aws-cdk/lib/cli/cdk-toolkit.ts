@@ -34,7 +34,7 @@ import type { SdkProvider, UserAgentMetadata } from '../api/aws-auth';
 import type { BootstrapEnvironmentOptions } from '../api/bootstrap';
 import { Bootstrapper } from '../api/bootstrap';
 import type { StackAssembly } from '../api/cloud-assembly';
-import { ALL_STACKS, ExpandStackSelection, mustMatch, selectAllTopLevel, selectExact, selectWithUpstream, StackCollection } from '../api/cloud-assembly';
+import { ALL_STACKS, deployablesOf, ExpandStackSelection, mustMatch, requireCloudFormationStack, requireCloudFormationStackForDeployment, selectAllTopLevel, selectExact, selectWithUpstream, StackCollection } from '../api/cloud-assembly';
 import { isChangeSetDeployment, isExecutingChangeSetDeployment, isNonExecutingChangeSetDeployment, toExecuteChangeSetDeployment } from '../api/deploy-private';
 import type { Deployments, SuccessfulDeployStackResult } from '../api/deployments';
 import { mappingsByEnvironment, parseMappingGroups } from '../api/refactor';
@@ -321,7 +321,7 @@ export class CdkToolkit {
       const formatter = new DiffFormatter({
         templateInfo: {
           oldTemplate: template,
-          newTemplate: stacks.firstStack,
+          newTemplate: requireCloudFormationStack(stacks.firstStack, 'diff'),
         },
       });
 
@@ -351,12 +351,13 @@ export class CdkToolkit {
         destructiveChanges.push(...findDestructiveChanges(formatter.displayedDiffs, formatter.constructPaths));
       }
     } else {
+      const cfnStacks = stacks.stackArtifacts.map(stack => requireCloudFormationStack(stack, 'diff'));
       const allMappings = options.includeMoves
-        ? await mappingsByEnvironment(stacks.stackArtifacts, this.props.sdkProvider, true)
+        ? await mappingsByEnvironment(cfnStacks, this.props.sdkProvider, true)
         : [];
 
       // Compare N stacks against deployed templates
-      for (const stack of stacks.stackArtifacts) {
+      for (const stack of cfnStacks) {
         const templateWithNestedStacks = await this.props.deployments.readCurrentTemplateWithNestedStacks(
           stack,
           options.compareAgainstProcessedTemplate,
@@ -553,6 +554,9 @@ export class CdkToolkit {
       await this.ioHost.asIoHelper().defaults.error('This app contains no stacks');
       return;
     }
+
+    // Fail before any work when a selected stack has no deployment engine
+    stackCollection.stackArtifacts.forEach(requireCloudFormationStackForDeployment);
 
     const migrator = new ResourceMigrator({
       deployments: this.props.deployments,
@@ -752,7 +756,7 @@ export class CdkToolkit {
 
     let anyRollbackable = false;
 
-    for (const stack of stackCollection.stackArtifacts) {
+    for (const stack of stackCollection.stackArtifacts.map(art => requireCloudFormationStack(art, 'rollback'))) {
       await this.ioHost.asIoHelper().defaults.info('Rolling back %s', chalk.bold(stack.displayName));
       const startRollbackTime = new Date().getTime();
       try {
@@ -934,7 +938,7 @@ export class CdkToolkit {
       throw new ToolkitError('ResourceMappingRequired', '--resource-mapping or --resource-mapping-inline is required when input is not a terminal');
     }
 
-    const stack = stacks.stackArtifacts[0];
+    const stack = requireCloudFormationStack(stacks.stackArtifacts[0], 'import');
 
     await this.ioHost.asIoHelper().defaults.info(chalk.bold(stack.displayName));
 
@@ -1145,7 +1149,7 @@ export class CdkToolkit {
     await this.validateStacks(stacks.concat(autoValidateStacks));
 
     // if we have a single stack, print it to STDOUT
-    if (stacks.stackCount === 1) {
+    if (stacks.stackCount === 1 && cxapi.CloudFormationStackArtifact.isCloudFormationStackArtifact(stacks.firstStack)) {
       if (!quiet) {
         await printSerializedObject(this.ioHost.asIoHelper(), obscureTemplate(stacks.firstStack.template), json);
       }
@@ -1475,7 +1479,7 @@ export class CdkToolkit {
       );
     }
 
-    if (assembly.cloudAssembly.stacks.length > 0) {
+    if (deployablesOf(assembly.cloudAssembly).length > 0) {
       return assembly.selectStacks(selectAllTopLevel(ExpandStackSelection.NONE));
     }
 
@@ -1553,7 +1557,7 @@ export class CdkToolkit {
    */
   private async removePublishedAssets(graph: WorkGraph, options: DeployOptions) {
     await graph.removeUnnecessaryAssets(assetNode => this.props.deployments.isSingleAssetPublished(assetNode.assetManifest, assetNode.asset, {
-      stack: assetNode.parentStack,
+      stack: requireCloudFormationStackForDeployment(assetNode.parentStack),
       roleArn: options.roleArn,
       stackName: assetNode.parentStack.stackName,
     }));
@@ -2405,7 +2409,7 @@ class WorkGraphDeploymentActions implements WorkGraphActions {
       assetNode.assetManifest,
       assetNode.asset,
       {
-        stack: assetNode.parentStack,
+        stack: requireCloudFormationStackForDeployment(assetNode.parentStack),
         roleArn: this.options.roleArn,
         stackName: assetNode.parentStack.stackName,
       },
@@ -2419,7 +2423,7 @@ class WorkGraphDeploymentActions implements WorkGraphActions {
     using _assetTimer = (await this.obtainSpan(assetNode.asset)).startTimer('publishAsset');
 
     await this.deployments.publishSingleAsset(assetNode.assetManifest, assetNode.asset, {
-      stack: assetNode.parentStack,
+      stack: requireCloudFormationStackForDeployment(assetNode.parentStack),
       roleArn: this.options.roleArn,
       stackName: assetNode.parentStack.stackName,
       forcePublish: this.options.force,
@@ -2430,7 +2434,7 @@ class WorkGraphDeploymentActions implements WorkGraphActions {
     // Counter for totalDeployedStacks, to match 'totalDeployTime' timer on the COMMAND span.
     this.ioHost.telemetry?.commandSpan?.incCounter('totalDeployedStacks');
 
-    const stack = stackNode.stack;
+    const stack = requireCloudFormationStackForDeployment(stackNode.stack);
     if (this.options.stackCount !== 1) {
       await this.ioHost.asIoHelper().defaults.info(chalk.bold(stack.displayName));
     }

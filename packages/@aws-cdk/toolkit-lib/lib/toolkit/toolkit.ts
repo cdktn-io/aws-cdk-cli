@@ -75,7 +75,7 @@ import { Bootstrapper } from '../api/bootstrap';
 import type { ICloudAssemblySource, StackSelector } from '../api/cloud-assembly';
 import { CachedCloudAssembly, StackSelectionStrategy } from '../api/cloud-assembly';
 import type { StackAssembly } from '../api/cloud-assembly/private';
-import { ALL_STACKS } from '../api/cloud-assembly/private';
+import { ALL_STACKS, cloudFormationStacksOnly, requireCloudFormationStack, requireCloudFormationStackForDeployment } from '../api/cloud-assembly/private';
 import { AsyncDisposableBox } from '../api/cloud-assembly/private/disposable-box';
 import { CloudAssemblySourceBuilder } from '../api/cloud-assembly/source-builder';
 import { combineConclusions, type StackCollection } from '../api/cloud-assembly/stack-collection';
@@ -377,8 +377,8 @@ export class Toolkit extends CloudAssemblySourceBuilder {
       stackIds: stacks.hierarchicalIds,
     };
 
-    if (stacks.stackCount === 1) {
-      const firstStack = stacks.firstStack!;
+    if (stacks.stackCount === 1 && cxapi.CloudFormationStackArtifact.isCloudFormationStackArtifact(stacks.firstStack)) {
+      const firstStack = stacks.firstStack;
       const template = firstStack.template;
       const obscuredTemplate = obscureTemplate(template);
       await ioHelper.notify(IO.CDK_TOOLKIT_I1901.msg(message, {
@@ -468,13 +468,14 @@ export class Toolkit extends CloudAssemblySourceBuilder {
     await using assembly = await synthAndMeasure(ioHelper, cx, selectStacks, options.abort);
 
     const stacks = await assembly.selectStacks(selectStacks);
+    const cfnStacks = stacks.stackArtifacts.map(stack => requireCloudFormationStack(stack, 'drift'));
 
     const driftSpan = await ioHelper.span(SPAN.DRIFT_APP).begin({ stacks: selectStacks });
     const allDriftResults: { [name: string]: DriftResult } = {};
     const unavailableDrifts = [];
     const sdkProvider = await this.sdkProvider('drift');
 
-    for (const stack of stacks.stackArtifacts) {
+    for (const stack of cfnStacks) {
       const cfn = (await sdkProvider.forEnvironment(stack.environment, Mode.ForReading)).sdk.cloudFormation();
       const driftResults = await detectStackDrift(cfn, driftSpan.asHelper, stack.stackName);
 
@@ -643,13 +644,14 @@ export class Toolkit extends CloudAssemblySourceBuilder {
     const selectStacks = stacksOpt(options);
     await using assembly = await synthAndMeasure(ioHelper, cx, selectStacks, options.abort);
     const stackCollection = await assembly.selectStacks(selectStacks);
+    const cfnStacks = stackCollection.stackArtifacts.map(stack => requireCloudFormationStack(stack, 'diagnose'));
     const envs = new EnvironmentAccess(await this.sdkProvider('diagnose'), options.toolkitStackName ?? DEFAULT_TOOLKIT_STACK_NAME, ioHelper);
 
     // Do stacks in parallel, for speed.
     const limit = pLimit(options.concurrency ?? 10);
 
     // eslint-disable-next-line @cdklabs/promiseall-no-unbounded-parallelism
-    const stacks = await Promise.all(stackCollection.stackArtifacts.map((stack) => limit(async () => {
+    const stacks = await Promise.all(cfnStacks.map((stack) => limit(async () => {
       const stackEnv = await envs.accessStackForLookupBestEffort(stack);
 
       const diagnoser = new CloudFormationStackDiagnoser({
@@ -738,7 +740,7 @@ export class Toolkit extends CloudAssemblySourceBuilder {
   ): Promise<PluginReportJson | undefined> {
     const violations: PluginReportJson['violations'] = [];
 
-    for (const stack of stacks.stackArtifacts) {
+    for (const stack of stacks.stackArtifacts.map(art => requireCloudFormationStack(art, 'online validation'))) {
       try {
         const report = await createValidationChangeSet(ioHelper, {
           deployments,
@@ -812,6 +814,9 @@ export class Toolkit extends CloudAssemblySourceBuilder {
       return ret;
     }
 
+    // Fail before any work when a selected stack has no deployment engine
+    stackCollection.stackArtifacts.forEach(requireCloudFormationStackForDeployment);
+
     const deployments = await this.deploymentsForAction('deploy');
 
     if (!isExecuteChangeSetDeployment(options.deploymentMethod)) {
@@ -848,7 +853,7 @@ export class Toolkit extends CloudAssemblySourceBuilder {
     })();
 
     const deployStack = async (stackNode: StackNode) => {
-      const stack = stackNode.stack;
+      const stack = requireCloudFormationStackForDeployment(stackNode.stack);
       if (stackCollection.stackCount !== 1) {
         await ioHelper.defaults.info(chalk.bold(stack.displayName));
       }
@@ -1519,8 +1524,9 @@ export class Toolkit extends CloudAssemblySourceBuilder {
     }
 
     let anyRollbackable = false;
+    const cfnStacks = stacks.stackArtifacts.map(stack => requireCloudFormationStack(stack, 'rollback'));
 
-    for (const [index, stack] of stacks.stackArtifacts.entries()) {
+    for (const [index, stack] of cfnStacks.entries()) {
       const rollbackSpan = await ioHelper.span(SPAN.ROLLBACK_STACK).begin(`Rolling back ${chalk.bold(stack.displayName)}`, {
         total: stacks.stackCount,
         current: index + 1,
@@ -1578,7 +1584,7 @@ export class Toolkit extends CloudAssemblySourceBuilder {
       options.constructPaths,
       allStacks.stackArtifacts.map(s => s.hierarchicalId),
     );
-    const stack = allStacks.stackArtifacts.find(s => s.hierarchicalId === parsed.stackId)!;
+    const stack = requireCloudFormationStack(allStacks.stackArtifacts.find(s => s.hierarchicalId === parsed.stackId)!, 'orphan');
 
     const deployments = await this.deploymentsForAction('orphan');
 
@@ -1638,7 +1644,7 @@ export class Toolkit extends CloudAssemblySourceBuilder {
   private async _refactor(assembly: StackAssembly, ioHelper: IoHelper, cx: ICloudAssemblySource, options: RefactorOptions = {}): Promise<void> {
     const sdkProvider = await this.sdkProvider('refactor');
     const selectedStacks = await assembly.selectStacks(stacksOpt(options));
-    const groups = await groupStacks(sdkProvider, selectedStacks.stackArtifacts, options.additionalStackNames ?? []);
+    const groups = await groupStacks(sdkProvider, selectedStacks.stackArtifacts.map(stack => requireCloudFormationStack(stack, 'refactor')), options.additionalStackNames ?? []);
 
     for (let { environment, localStacks, deployedStacks } of groups) {
       await ioHelper.defaults.info(formatEnvironmentSectionHeader(environment));
@@ -1845,6 +1851,9 @@ export class Toolkit extends CloudAssemblySourceBuilder {
       return ret;
     }
 
+    // Fail before the confirmation prompt when a selected stack has no deployment engine
+    stacks.stackArtifacts.forEach(requireCloudFormationStackForDeployment);
+
     const motivation = 'Destroying stacks is an irreversible action';
     const question = `Are you sure you want to delete: ${chalk.blue(stacks.hierarchicalIds.join(', '))}`;
     const confirmed = await ioHelper.requestResponse(IO.CDK_TOOLKIT_I7010.req(question, { motivation }));
@@ -1857,11 +1866,11 @@ export class Toolkit extends CloudAssemblySourceBuilder {
     let destroyCount = 0;
 
     const destroySpan = await ioHelper.span(SPAN.DESTROY_ACTION).begin({
-      stacks: stacks.stackArtifacts,
+      stacks: cloudFormationStacksOnly(stacks.stackArtifacts),
     });
     try {
       const destroyStack = async (stackNode: StackNode) => {
-        const stack = stackNode.stack;
+        const stack = requireCloudFormationStackForDeployment(stackNode.stack);
         destroyCount++;
         try {
           const singleDestroySpan = await ioHelper.span(SPAN.DESTROY_STACK)
@@ -2010,7 +2019,7 @@ export class Toolkit extends CloudAssemblySourceBuilder {
         assetNode.assetManifest,
         assetNode.asset,
         {
-          stack: assetNode.parentStack,
+          stack: requireCloudFormationStackForDeployment(assetNode.parentStack),
           roleArn,
           stackName: assetNode.parentStack.stackName,
         },
@@ -2033,7 +2042,7 @@ export class Toolkit extends CloudAssemblySourceBuilder {
         asset: assetNode.asset,
       });
       await deployments.publishSingleAsset(assetNode.assetManifest, assetNode.asset, {
-        stack: assetNode.parentStack,
+        stack: requireCloudFormationStackForDeployment(assetNode.parentStack),
         roleArn,
         stackName: assetNode.parentStack.stackName,
         forcePublish,
