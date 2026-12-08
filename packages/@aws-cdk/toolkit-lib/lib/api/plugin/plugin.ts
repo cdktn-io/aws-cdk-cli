@@ -2,6 +2,8 @@ import { inspect } from 'util';
 import type { CredentialProviderSource, IPluginHost, Plugin } from '@aws-cdk/cli-plugin-contract';
 import { type ContextProviderPlugin, isContextProviderPlugin } from './context-provider-plugin';
 import { ToolkitError } from '../../toolkit/toolkit-error';
+import type { IDeploymentEngine } from '../deployment-engine/deployment-engine';
+import { isDeploymentEngine } from '../deployment-engine/private/is-deployment-engine';
 import type { IIoHost } from '../io';
 import { IoHelper } from '../io/private';
 
@@ -20,6 +22,11 @@ export class PluginHost implements IPluginHost {
   public readonly credentialProviderSources = new Array<CredentialProviderSource>();
 
   public readonly contextProviderPlugins: Record<string, ContextProviderPlugin> = {};
+
+  /**
+   * (EXPERIMENTAL) The registered deployment engines, by engine id
+   */
+  public readonly deploymentEngines: Record<string, IDeploymentEngine> = {};
 
   public ioHost?: IIoHost;
 
@@ -136,5 +143,27 @@ export class PluginHost implements IPluginHost {
       throw new ToolkitError('InvalidContextProvider', `Object you gave me does not look like a ContextProviderPlugin: ${inspect(provider)}`);
     }
     this.contextProviderPlugins[pluginProviderName] = provider;
+  }
+
+  /**
+   * (EXPERIMENTAL) Allow plugins to register deployment engines
+   *
+   * A deployment engine deploys and destroys the `cdk:deployable` artifacts
+   * whose `engine` property is one of its `engineIds`. See `IDeploymentEngine`.
+   *
+   * @experimental
+   */
+  public registerDeploymentEngineAlpha(engine: IDeploymentEngine) {
+    if (!isDeploymentEngine(engine)) {
+      throw new ToolkitError('InvalidDeploymentEngine', `object does not look like a deployment engine: ${inspect(engine)}`);
+    }
+    for (const id of engine.engineIds) {
+      if (this.deploymentEngines[id] && this.deploymentEngines[id] !== engine) {
+        throw new ToolkitError('DuplicateDeploymentEngine', `a deployment engine is already registered for engine id '${id}'`);
+      }
+    }
+    for (const id of engine.engineIds) {
+      this.deploymentEngines[id] = engine;
+    }
   }
 }

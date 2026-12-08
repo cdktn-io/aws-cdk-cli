@@ -1,5 +1,6 @@
 export * from './bootstrap-environment-progress';
 export * from './deploy';
+export * from './deployment-engine';
 export * from './destroy';
 export * from './drift';
 export * from './list';

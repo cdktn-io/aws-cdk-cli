@@ -4,6 +4,7 @@ export * from './cloud-assembly';
 export * from './cloudformation';
 export * from './context';
 export * from './deployments';
+export * from './deployment-engine';
 export * from './diff';
 export * from './environment';
 export * from './garbage-collection';

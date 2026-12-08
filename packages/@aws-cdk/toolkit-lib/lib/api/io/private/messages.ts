@@ -7,6 +7,7 @@ import type { StackDiff, DiffResult } from '../../../payloads';
 import type { BootstrapEnvironmentProgress } from '../../../payloads/bootstrap-environment-progress';
 import type { MissingContext, UpdatedContext } from '../../../payloads/context';
 import type { BuildAsset, DeployConfirmationRequest, PublishAsset, PublishAssetEvent, StackDeployProgress, SuccessfulDeployStackResult } from '../../../payloads/deploy';
+import type { EngineProgress } from '../../../payloads/deployment-engine';
 import type { StackDestroy, StackDestroyProgress } from '../../../payloads/destroy';
 import type { DriftResultPayload } from '../../../payloads/drift';
 import type { FeatureFlagChangeRequest } from '../../../payloads/flags';
@@ -318,6 +319,13 @@ export const IO = {
     code: 'CDK_TOOLKIT_I5503',
     description: 'Stack Monitoring: Finished monitoring of a single stack',
     interface: 'StackMonitoringControlEvent',
+  }),
+
+  // Deployment engines (56xx)
+  CDK_TOOLKIT_I5600: make.info<EngineProgress>({
+    code: 'CDK_TOOLKIT_I5600',
+    description: 'Progress of a stack deployed or destroyed by a deployment engine',
+    interface: 'EngineProgress',
   }),
 
   // Success (59xx)
