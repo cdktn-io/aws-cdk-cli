@@ -198,9 +198,21 @@ describe('deploy through a deployment engine', () => {
     const outputsFile = path.join(projectDirectory, 'outputs.json');
     engine.executeResults.network = { type: 'partial-apply', message: 'boom halfway' };
 
-    await expect(deploy({ rollback: false, outputsFile })).rejects.toThrow(/network.*failed.*boom halfway/);
+    const error = await deploy({ rollback: false, outputsFile }).catch(e => e);
+    expect(error).toMatchObject({ name: 'EnginePartialApply', message: expect.stringMatching(/network.*failed.*boom halfway/) });
+    // the message is the whole report: no cause that would repeat it
+    expect(error.cause).toBeUndefined();
     expect(engine.calls).toEqual(['prepare network', 'execute network']);
     expect(fs.readJsonSync(outputsFile)).toEqual({});
+  });
+
+  test('an error thrown by the engine stays the cause of the deploy failure', async () => {
+    const thrown = new Error('plugin crashed');
+    jest.spyOn(engine, 'execute').mockRejectedValue(thrown);
+
+    const error = await deploy({ rollback: false }).catch(e => e);
+    expect(error).toMatchObject({ name: 'DeployStackFailed', message: expect.stringContaining('plugin crashed') });
+    expect(error.cause).toBe(thrown);
   });
 
   test('a locked state is reported as such', async () => {

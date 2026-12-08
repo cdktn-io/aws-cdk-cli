@@ -184,7 +184,10 @@ export class EngineDeployments {
     } catch (e: any) {
       const code = ToolkitError.isToolkitError(e) ? e.name : 'DeployStackFailed';
       const message = [`❌  ${chalk.bold(stack.stackName)} failed:`, ...(e.name ? [`${e.name}:`] : []), e.message].join(' ');
-      throw ToolkitError.withCause(code, message, e);
+      // A toolkit error without a cause (an engine result) is fully kept by the code and message: no cause, so it prints once
+      throw ToolkitError.isToolkitError(e) && e.cause === undefined
+        ? new ToolkitError(code, message)
+        : ToolkitError.withCause(code, message, e);
     }
   }
 
