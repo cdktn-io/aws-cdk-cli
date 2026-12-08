@@ -54,6 +54,16 @@ export interface DeployedStack extends PhysicalStack {
   readonly outputs: { [key: string]: string };
 
   /**
+   * The deployment engine that deployed the stack
+   *
+   * For an engine stack, `stackArn` holds the engine's physical id, or an empty
+   * string when the engine has none.
+   *
+   * @default - a CloudFormation stack
+   */
+  readonly engine?: string;
+
+  /**
    * Resources that CloudFormation failed to delete during the stack update
    *
    * When a resource replacement or removal triggers a delete that fails,

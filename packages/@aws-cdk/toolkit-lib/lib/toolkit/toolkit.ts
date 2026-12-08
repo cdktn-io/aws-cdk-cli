@@ -75,10 +75,12 @@ import { Bootstrapper } from '../api/bootstrap';
 import type { ICloudAssemblySource, StackSelector } from '../api/cloud-assembly';
 import { CachedCloudAssembly, StackSelectionStrategy } from '../api/cloud-assembly';
 import type { StackAssembly } from '../api/cloud-assembly/private';
-import { ALL_STACKS, cloudFormationStacksOnly, requireCloudFormationStack, requireCloudFormationStackForDeployment } from '../api/cloud-assembly/private';
+import { ALL_STACKS, cloudFormationStacksOnly, requireCloudFormationStack } from '../api/cloud-assembly/private';
 import { AsyncDisposableBox } from '../api/cloud-assembly/private/disposable-box';
 import { CloudAssemblySourceBuilder } from '../api/cloud-assembly/source-builder';
 import { combineConclusions, type StackCollection } from '../api/cloud-assembly/stack-collection';
+import type { DeploymentEngineSettings } from '../api/deployment-engine';
+import { EngineDeployments } from '../api/deployment-engine/private';
 import { Deployments } from '../api/deployments';
 import { createValidationChangeSet } from '../api/deployments/cfn-api';
 import { hostMessageFromDiagnosis } from '../api/diagnosing/diagnosis-formatting';
@@ -169,6 +171,13 @@ export interface ToolkitOptions {
    * @default - A fresh plugin host
    */
   readonly pluginHost?: PluginHost;
+
+  /**
+   * (EXPERIMENTAL) Settings for deployment engines registered on the plugin host
+   *
+   * @default - workspaces under the current directory, no engine configuration
+   */
+  readonly deploymentEngines?: DeploymentEngineSettings;
 
   /**
    * Set of unstable features to opt into. If you are using an unstable feature,
@@ -814,8 +823,10 @@ export class Toolkit extends CloudAssemblySourceBuilder {
       return ret;
     }
 
-    // Fail before any work when a selected stack has no deployment engine
-    stackCollection.stackArtifacts.forEach(requireCloudFormationStackForDeployment);
+    // Fail before any work when a selected stack has no deployment engine, or its engine refuses an option
+    const engineDeployments = this.engineDeploymentsForAction(action);
+    engineDeployments.requireEngines(stackCollection.stackArtifacts);
+    await engineDeployments.checkDeployOptions(stackCollection.stackArtifacts, options);
 
     const deployments = await this.deploymentsForAction('deploy');
 
@@ -853,7 +864,28 @@ export class Toolkit extends CloudAssemblySourceBuilder {
     })();
 
     const deployStack = async (stackNode: StackNode) => {
-      const stack = requireCloudFormationStackForDeployment(stackNode.stack);
+      if (!cxapi.CloudFormationStackArtifact.isCloudFormationStackArtifact(stackNode.stack)) {
+        try {
+          const deployed = await engineDeployments.deployStack(stackNode.stack, {
+            options,
+            concurrency,
+            current: stacks.indexOf(stackNode.stack) + 1,
+            total: stackCollection.stackCount,
+            synthDurationMs: synthDuration.asMs,
+          });
+          if (Object.keys(deployed.outputs).length > 0) {
+            stackOutputs[deployed.stackName] = deployed.outputs;
+          }
+          ret.stacks.push(deployed);
+        } finally {
+          if (outputsFile) {
+            fs.ensureFileSync(outputsFile);
+            await fs.writeJson(outputsFile, stackOutputs, { spaces: 2, encoding: 'utf8' });
+          }
+        }
+        return;
+      }
+      const stack = stackNode.stack;
       if (stackCollection.stackCount !== 1) {
         await ioHelper.defaults.info(chalk.bold(stack.displayName));
       }
@@ -1852,7 +1884,8 @@ export class Toolkit extends CloudAssemblySourceBuilder {
     }
 
     // Fail before the confirmation prompt when a selected stack has no deployment engine
-    stacks.stackArtifacts.forEach(requireCloudFormationStackForDeployment);
+    const engineDeployments = this.engineDeploymentsForAction(action);
+    engineDeployments.requireEngines(stacks.stackArtifacts);
 
     const motivation = 'Destroying stacks is an irreversible action';
     const question = `Are you sure you want to delete: ${chalk.blue(stacks.hierarchicalIds.join(', '))}`;
@@ -1870,7 +1903,17 @@ export class Toolkit extends CloudAssemblySourceBuilder {
     });
     try {
       const destroyStack = async (stackNode: StackNode) => {
-        const stack = requireCloudFormationStackForDeployment(stackNode.stack);
+        if (!cxapi.CloudFormationStackArtifact.isCloudFormationStackArtifact(stackNode.stack)) {
+          destroyCount++;
+          ret.stacks.push(await engineDeployments.destroyStack(stackNode.stack, {
+            options,
+            action,
+            current: destroyCount,
+            total: stacks.stackCount,
+          }));
+          return;
+        }
+        const stack = stackNode.stack;
         destroyCount++;
         try {
           const singleDestroySpan = await ioHelper.span(SPAN.DESTROY_STACK)
@@ -1921,6 +1964,18 @@ export class Toolkit extends CloudAssemblySourceBuilder {
     } finally {
       await destroySpan.end();
     }
+  }
+
+  /**
+   * Create the deployments of engine stacks for an action
+   */
+  private engineDeploymentsForAction(action: ToolkitAction): EngineDeployments {
+    return new EngineDeployments({
+      pluginHost: this.pluginHost,
+      ioHelper: asIoHelper(this.ioHost, action),
+      sdkProvider: () => this.sdkProvider(action),
+      settings: this.props.deploymentEngines,
+    });
   }
 
   /**
@@ -2019,7 +2074,7 @@ export class Toolkit extends CloudAssemblySourceBuilder {
         assetNode.assetManifest,
         assetNode.asset,
         {
-          stack: requireCloudFormationStackForDeployment(assetNode.parentStack),
+          stack: requireCloudFormationStack(assetNode.parentStack, 'building assets'),
           roleArn,
           stackName: assetNode.parentStack.stackName,
         },
@@ -2042,7 +2097,7 @@ export class Toolkit extends CloudAssemblySourceBuilder {
         asset: assetNode.asset,
       });
       await deployments.publishSingleAsset(assetNode.assetManifest, assetNode.asset, {
-        stack: requireCloudFormationStackForDeployment(assetNode.parentStack),
+        stack: requireCloudFormationStack(assetNode.parentStack, 'publishing assets'),
         roleArn,
         stackName: assetNode.parentStack.stackName,
         forcePublish,

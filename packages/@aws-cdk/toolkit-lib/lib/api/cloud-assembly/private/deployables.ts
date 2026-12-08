@@ -9,8 +9,15 @@ export function requireCloudFormationStackForDeployment(stack: cxapi.IDeployable
   if (cxapi.CloudFormationStackArtifact.isCloudFormationStackArtifact(stack)) {
     return stack;
   }
+  throw noDeploymentEngineError(stack);
+}
+
+/**
+ * The error for a stack whose deployment engine is not registered
+ */
+export function noDeploymentEngineError(stack: cxapi.IDeployableArtifact): ToolkitError {
   const engine = engineOf(stack);
-  throw new ToolkitError(
+  return new ToolkitError(
     'NoDeploymentEngine',
     `stack '${stack.displayName}' needs deployment engine '${engine}', but no deployment engine is registered for '${engine}'; add the engine's plugin to the "plugin" list in cdk.json`,
   );

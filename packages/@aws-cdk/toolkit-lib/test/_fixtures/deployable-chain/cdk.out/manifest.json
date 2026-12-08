@@ -1,0 +1,26 @@
+{
+  "version": "56.0.0",
+  "artifacts": {
+    "Network": {
+      "type": "cdk:deployable",
+      "environment": "aws://123456789012/us-east-1",
+      "properties": {
+        "engine": "fake",
+        "entry": "stacks/Network",
+        "stackName": "network",
+        "engineProperties": { "flavour": "test" }
+      },
+      "displayName": "Network"
+    },
+    "App": {
+      "type": "cdk:deployable",
+      "environment": "aws://123456789012/eu-west-1",
+      "properties": {
+        "engine": "fake",
+        "entry": "stacks/App"
+      },
+      "dependencies": ["Network"],
+      "displayName": "App"
+    }
+  }
+}
