@@ -119,13 +119,20 @@ export class EngineDeployments {
         ? 'Stack includes security-sensitive updates'
         : 'Stack includes updates';
       const question = `${prepared.render()}\n\n${motivation}. Do you wish to deploy these changes?`;
-      const confirmed = await ioHelper.requestResponse(IO.CDK_TOOLKIT_I5060.req(question, {
-        motivation,
-        concurrency: args.concurrency,
-        permissionChangeType,
-        templateDiffs: {},
-        destructiveChanges: prepared.destructiveChanges.map(c => toDestructiveChange(stack, c)),
-      }));
+      let confirmed: boolean;
+      try {
+        confirmed = await ioHelper.requestResponse(IO.CDK_TOOLKIT_I5060.req(question, {
+          motivation,
+          concurrency: args.concurrency,
+          permissionChangeType,
+          templateDiffs: {},
+          destructiveChanges: prepared.destructiveChanges.map(c => toDestructiveChange(stack, c)),
+        }));
+      } catch (e) {
+        // The approval could not be asked (for example no terminal): the prepared change will not be executed
+        await engine.discard?.(stack, prepared, context);
+        throw e;
+      }
       if (!confirmed) {
         await engine.discard?.(stack, prepared, context);
         throw new AbortError('DeployAborted', 'Deployment cancelled');

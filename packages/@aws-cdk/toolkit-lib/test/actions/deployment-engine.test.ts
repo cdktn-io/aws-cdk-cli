@@ -150,6 +150,13 @@ describe('deploy through a deployment engine', () => {
     expect(engine.calls).toEqual(['prepare network', 'discard network']);
   });
 
+  test('an approval that cannot be asked discards the prepared change and deploys nothing', async () => {
+    ioHost.requestSpy.mockRejectedValue(Object.assign(new Error('no terminal'), { name: 'TtyNotAttached' }));
+
+    await expect(deploy({ rollback: false })).rejects.toThrow('no terminal');
+    expect(engine.calls).toEqual(['prepare network', 'discard network']);
+  });
+
   test('a no-op change skips approval and execution and reports the current outputs', async () => {
     engine.changes.network = { noOp: true };
     engine.deployedOutputs.network = { VpcId: 'vpc-1' };
