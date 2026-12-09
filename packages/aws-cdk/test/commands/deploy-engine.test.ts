@@ -2,6 +2,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as cxapi from '@aws-cdk/cloud-assembly-api';
 import { RequireApproval } from '@aws-cdk/cloud-assembly-schema';
+import { Toolkit } from '@aws-cdk/toolkit-lib';
 import * as fs from 'fs-extra';
 import { Deployments, selectAllTopLevel, selectExact } from '../../lib/api';
 import { PluginHost } from '../../lib/api/plugin';
@@ -92,6 +93,15 @@ describe('cdk deploy of deployment engine stacks', () => {
     });
     expect(cloudFormation.deployStack).not.toHaveBeenCalled();
     expect(cloudFormation.prepareStack).not.toHaveBeenCalled();
+  });
+
+  test('--force also forces asset publishing for engine stacks', async () => {
+    const deploy = jest.spyOn(Toolkit.prototype, 'deploy').mockResolvedValue({ stacks: [] });
+
+    await toolkit.deploy({ selector: selectAllTopLevel(), force: true, rollback: false });
+
+    expect(deploy).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ forceDeployment: true, forceAssetPublishing: true }));
+    deploy.mockRestore();
   });
 
   test('--require-approval any-change asks with the engine-rendered change', async () => {

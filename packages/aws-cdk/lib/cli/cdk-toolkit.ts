@@ -822,6 +822,7 @@ export class CdkToolkit {
       deploymentMethod: options.deploymentMethod,
       roleArn: options.roleArn,
       forceDeployment: options.force,
+      forceAssetPublishing: options.force,
       rollback: options.rollback,
       reuseAssets: options.reuseAssets,
       concurrency: options.concurrency,
