@@ -1,0 +1,34 @@
+{
+  "version": "56.0.0",
+  "artifacts": {
+    "Network.assets": {
+      "type": "cdk:asset-manifest",
+      "properties": { "file": "Network.assets.json" }
+    },
+    "App.assets": {
+      "type": "cdk:asset-manifest",
+      "properties": { "file": "App.assets.json" }
+    },
+    "Network": {
+      "type": "cdk:deployable",
+      "environment": "aws://123456789012/us-east-1",
+      "properties": {
+        "engine": "fake",
+        "entry": "stacks/Network",
+        "stackName": "network"
+      },
+      "dependencies": ["Network.assets"],
+      "displayName": "Network"
+    },
+    "App": {
+      "type": "cdk:deployable",
+      "environment": "aws://123456789012/eu-west-1",
+      "properties": {
+        "engine": "fake",
+        "entry": "stacks/App"
+      },
+      "dependencies": ["Network", "App.assets"],
+      "displayName": "App"
+    }
+  }
+}

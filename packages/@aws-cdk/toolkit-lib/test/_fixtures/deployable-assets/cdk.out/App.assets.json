@@ -1,0 +1,17 @@
+{
+  "version": "56.0.0",
+  "files": {
+    "appcode": {
+      "displayName": "App/Fn/Code",
+      "source": { "path": "asset.appcode", "packaging": "zip" },
+      "destinations": {
+        "123456789012-eu-west-1": {
+          "bucketName": "cdk-hnb659fds-assets-123456789012-eu-west-1",
+          "objectKey": "appcode.zip",
+          "region": "eu-west-1"
+        }
+      }
+    }
+  },
+  "dockerImages": {}
+}

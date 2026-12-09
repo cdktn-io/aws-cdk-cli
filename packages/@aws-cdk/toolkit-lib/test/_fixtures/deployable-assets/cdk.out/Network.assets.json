@@ -1,0 +1,29 @@
+{
+  "version": "56.0.0",
+  "files": {
+    "netcode": {
+      "displayName": "Network/Fn/Code",
+      "source": { "path": "asset.netcode", "packaging": "zip" },
+      "destinations": {
+        "123456789012-us-east-1": {
+          "bucketName": "cdk-hnb659fds-assets-123456789012-us-east-1",
+          "objectKey": "netcode.zip",
+          "region": "us-east-1"
+        }
+      }
+    }
+  },
+  "dockerImages": {
+    "netimage": {
+      "displayName": "Network/Image",
+      "source": { "directory": "asset.netimage" },
+      "destinations": {
+        "123456789012-us-east-1": {
+          "repositoryName": "cdk-hnb659fds-container-assets-123456789012-us-east-1",
+          "imageTag": "netimage",
+          "region": "us-east-1"
+        }
+      }
+    }
+  }
+}

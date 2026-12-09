@@ -2074,7 +2074,7 @@ export class Toolkit extends CloudAssemblySourceBuilder {
         assetNode.assetManifest,
         assetNode.asset,
         {
-          stack: requireCloudFormationStack(assetNode.parentStack, 'building assets'),
+          stack: assetNode.parentStack,
           roleArn,
           stackName: assetNode.parentStack.stackName,
         },
@@ -2097,7 +2097,7 @@ export class Toolkit extends CloudAssemblySourceBuilder {
         asset: assetNode.asset,
       });
       await deployments.publishSingleAsset(assetNode.assetManifest, assetNode.asset, {
-        stack: requireCloudFormationStack(assetNode.parentStack, 'publishing assets'),
+        stack: assetNode.parentStack,
         roleArn,
         stackName: assetNode.parentStack.stackName,
         forcePublish,

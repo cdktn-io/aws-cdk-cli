@@ -292,6 +292,113 @@ describe('CloudFormation-only options on engine stacks', () => {
   });
 });
 
+describe('assets of engine stacks', () => {
+  let published: Set<string>;
+  let assetStacks: Record<string, unknown>;
+
+  beforeEach(() => {
+    published = new Set();
+    assetStacks = {};
+    jest.spyOn(deployments.Deployments.prototype, 'isSingleAssetPublished').mockImplementation(async (_m, asset) => published.has(asset.id.assetId));
+    jest.spyOn(deployments.Deployments.prototype, 'buildSingleAsset').mockImplementation(async (_a, _m, asset, options) => {
+      engine.calls.push(`build ${asset.id.assetId}`);
+      assetStacks[asset.id.assetId] = options.stack;
+    });
+    jest.spyOn(deployments.Deployments.prototype, 'publishSingleAsset').mockImplementation(async (_m, asset, options) => {
+      engine.calls.push(`publish ${asset.id.assetId}${options.forcePublish ? ' (forced)' : ''}`);
+    });
+  });
+
+  async function deployAssets(options: Parameters<Toolkit['deploy']>[1] = {}) {
+    const cx = await cdkOutFixture(toolkit, 'deployable-assets');
+    return toolkit.deploy(cx, { stacks: { strategy: StackSelectionStrategy.ALL_STACKS }, rollback: false, ...options });
+  }
+
+  function before(first: string, second: string) {
+    expect(engine.calls).toContain(first);
+    expect(engine.calls).toContain(second);
+    expect(engine.calls.indexOf(first)).toBeLessThan(engine.calls.indexOf(second));
+  }
+
+  test('assets are built and published before the engine prepares their stack, with --all in dependency order', async () => {
+    await deployAssets();
+
+    for (const asset of ['netcode', 'netimage']) {
+      before(`build ${asset}`, `publish ${asset}`);
+      before(`publish ${asset}`, 'prepare network');
+    }
+    before('build appcode', 'publish appcode');
+    before('publish appcode', 'prepare App');
+    before('execute network', 'prepare App');
+    expect(engine.calls.filter(c => c.startsWith('execute'))).toEqual(['execute network', 'execute App']);
+  });
+
+  test('assets are built and published for the deployable that owns them', async () => {
+    const cx = await cdkOutFixture(toolkit, 'deployable-assets');
+    await toolkit.deploy(cx, { stacks: { strategy: StackSelectionStrategy.ALL_STACKS }, rollback: false });
+
+    expect(assetStacks.netcode).toMatchObject({ id: 'Network', stackName: 'network', engine: 'fake' });
+    expect(assetStacks.appcode).toMatchObject({ id: 'App', engine: 'fake' });
+  });
+
+  test('assets already published are neither built nor published', async () => {
+    published.add('netcode');
+    published.add('appcode');
+
+    await deployAssets();
+
+    expect(engine.calls.filter(c => /^(build|publish) /.test(c)).sort()).toEqual(['build netimage', 'publish netimage']);
+    expect(engine.calls).toContain('execute App');
+  });
+
+  test('forced asset publishing publishes assets that are already in place', async () => {
+    published.add('netcode');
+
+    await deployAssets({ forceAssetPublishing: true });
+
+    expect(engine.calls).toContain('publish netcode (forced)');
+    expect(deployments.Deployments.prototype.isSingleAssetPublished).not.toHaveBeenCalled();
+  });
+
+  test('a failed publish stops the stack and its dependants before the engine runs', async () => {
+    jest.spyOn(deployments.Deployments.prototype, 'publishSingleAsset').mockImplementation(async (_m, asset) => {
+      engine.calls.push(`publish ${asset.id.assetId}`);
+      if (asset.id.assetId === 'netimage') {
+        throw new Error('push denied');
+      }
+    });
+
+    await expect(deployAssets()).rejects.toThrow(/push denied/);
+
+    expect(engine.calls.filter(c => /^(prepare|execute) /.test(c))).toEqual([]);
+  });
+
+  test('a failed publish stops the stack that owns the asset', async () => {
+    jest.spyOn(deployments.Deployments.prototype, 'publishSingleAsset').mockImplementation(async (_m, asset) => {
+      engine.calls.push(`publish ${asset.id.assetId}`);
+      if (asset.id.assetId === 'appcode') {
+        throw new Error('upload denied');
+      }
+    });
+
+    await expect(deployAssets()).rejects.toThrow(/upload denied/);
+
+    expect(engine.calls).not.toContain('prepare App');
+  });
+
+  test('publish-assets publishes the assets of engine stacks without deploying them', async () => {
+    const pluginHost = new PluginHost();
+    pluginHost.registerDeploymentEngineAlpha(engine);
+    const assetToolkit = new Toolkit({ ioHost, pluginHost, unstableFeatures: ['publish-assets'] });
+    const cx = await cdkOutFixture(assetToolkit, 'deployable-assets');
+
+    const result = await assetToolkit.publishAssets(cx, { stacks: { strategy: StackSelectionStrategy.ALL_STACKS } });
+
+    expect(result.publishedAssets.map(a => a.id.assetId).sort()).toEqual(['appcode', 'netcode', 'netimage']);
+    expect(engine.calls.filter(c => /^(prepare|execute) /.test(c))).toEqual([]);
+  });
+});
+
 describe('destroy through a deployment engine', () => {
   test('asks once, then destroys in reverse dependency order', async () => {
     const cx = await cdkOutFixture(toolkit, 'deployable-chain');

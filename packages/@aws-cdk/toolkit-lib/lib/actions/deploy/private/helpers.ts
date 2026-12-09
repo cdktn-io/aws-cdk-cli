@@ -1,5 +1,4 @@
 import type { DeployOptions } from '..';
-import { requireCloudFormationStack } from '../../../api/cloud-assembly/private/deployables';
 import type { Deployments } from '../../../api/deployments';
 import type { WorkGraph } from '../../../api/work-graph';
 
@@ -30,7 +29,7 @@ export function buildParameterMap(parameters?: Map<string, string | undefined>):
  */
 export async function removePublishedAssetsFromWorkGraph(graph: WorkGraph, deployments: Deployments, options: DeployOptions) {
   await graph.removeUnnecessaryAssets(assetNode => deployments.isSingleAssetPublished(assetNode.assetManifest, assetNode.asset, {
-    stack: requireCloudFormationStack(assetNode.parentStack, 'publishing assets'),
+    stack: assetNode.parentStack,
     roleArn: options.roleArn,
     stackName: assetNode.parentStack.stackName,
   }));

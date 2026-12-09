@@ -31,7 +31,7 @@ export class EnvironmentAccess {
   /**
    * Resolves the environment for a stack.
    */
-  public async resolveStackEnvironment(stack: cxapi.CloudFormationStackArtifact): Promise<cxapi.Environment> {
+  public async resolveStackEnvironment(stack: cxapi.IDeployableArtifact): Promise<cxapi.Environment> {
     return this.sdkProvider.resolveEnvironment(stack.environment);
   }
 
@@ -44,7 +44,7 @@ export class EnvironmentAccess {
    * Will assume the deploy role if configured on the stack. Check the default `deploy-role`
    * policies to see what you can do with this role.
    */
-  public async accessStackForReadOnlyStackOperations(stack: cxapi.CloudFormationStackArtifact): Promise<TargetEnvironment> {
+  public async accessStackForReadOnlyStackOperations(stack: cxapi.IDeployableArtifact): Promise<TargetEnvironment> {
     return this.accessStackForStackOperations(stack, Mode.ForReading);
   }
 
@@ -58,7 +58,7 @@ export class EnvironmentAccess {
    * Will assume the deploy role if configured on the stack. Check the default `deploy-role`
    * policies to see what you can do with this role.
    */
-  public async accessStackForMutableStackOperations(stack: cxapi.CloudFormationStackArtifact): Promise<TargetEnvironment> {
+  public async accessStackForMutableStackOperations(stack: cxapi.IDeployableArtifact): Promise<TargetEnvironment> {
     return this.accessStackForStackOperations(stack, Mode.ForWriting);
   }
 
@@ -149,7 +149,7 @@ export class EnvironmentAccess {
    * Will assume the deploy role if configured on the stack. Check the default `deploy-role`
    * policies to see what you can do with this role.
    */
-  private async accessStackForStackOperations(stack: cxapi.CloudFormationStackArtifact, mode: Mode): Promise<TargetEnvironment> {
+  private async accessStackForStackOperations(stack: cxapi.IDeployableArtifact, mode: Mode): Promise<TargetEnvironment> {
     if (!stack.environment) {
       throw new ToolkitError('StackEnvironmentMissing', `The stack ${stack.displayName} does not have an environment`);
     }
