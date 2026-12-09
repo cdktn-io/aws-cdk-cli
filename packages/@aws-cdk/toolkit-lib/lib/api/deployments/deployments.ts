@@ -250,7 +250,7 @@ interface AssetOptions {
   /**
    * Stack with assets to build.
    */
-  readonly stack: cxapi.CloudFormationStackArtifact;
+  readonly stack: cxapi.IDeployableArtifact;
 
   /**
    * Execution role for the building.
@@ -758,7 +758,7 @@ export class Deployments {
     }
   }
 
-  private async allowCrossAccountAssetPublishingForEnv(stack: cxapi.CloudFormationStackArtifact): Promise<boolean> {
+  private async allowCrossAccountAssetPublishingForEnv(stack: cxapi.IDeployableArtifact): Promise<boolean> {
     const resolvedEnvironment = await this.envs.resolveStackEnvironment(stack);
     const envKey = `${resolvedEnvironment.account}:${resolvedEnvironment.region}`;
 
